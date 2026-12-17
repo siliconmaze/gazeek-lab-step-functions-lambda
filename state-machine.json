@@ -1,0 +1,57 @@
+{
+  "Comment": "Check stock with a Lambda function, then ship or reject the order",
+  "StartAt": "CheckStock",
+  "States": {
+    "CheckStock": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "check-stock",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ClientExecutionTimeoutException",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        { "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "BadOrder" }
+      ],
+      "Next": "InStock?"
+    },
+    "InStock?": {
+      "Type": "Choice",
+      "Choices": [
+        { "Variable": "$.inStock", "BooleanEquals": true, "Next": "Ship" }
+      ],
+      "Default": "OutOfStock"
+    },
+    "Ship": {
+      "Type": "Pass",
+      "Parameters": {
+        "orderId.$": "$.orderId",
+        "status": "SHIPPED"
+      },
+      "End": true
+    },
+    "OutOfStock": {
+      "Type": "Fail",
+      "Error": "OutOfStock",
+      "Cause": "Not enough stock for this order"
+    },
+    "BadOrder": {
+      "Type": "Fail",
+      "Error": "BadOrder",
+      "Cause": "The order could not be checked"
+    }
+  }
+}
